@@ -11,6 +11,13 @@ import psycopg2.extras
 import psycopg2.pool
 import os
 import json
+import secrets
+import smtplib
+from email.mime.text import MIMEText
+from email_validator import validate_email, EmailNotValidError
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = FastAPI(title="ParentsHub API")
 
@@ -30,6 +37,55 @@ DB_URL = os.getenv("DATABASE_URL", f"postgresql://{os.getenv('USER', 'postgres')
 _pool: psycopg2.pool.ThreadedConnectionPool = None
 
 MILES_TO_METERS = 1609.34
+
+# How long a post stays visible, based on urgency — emergencies churn fast,
+# general questions can sit for a week without going stale.
+PRIORITY_EXPIRY_MS = {
+    "Emergency Medical": 24 * 60 * 60 * 1000,
+    "Important": 48 * 60 * 60 * 1000,
+    "General": 7 * 24 * 60 * 60 * 1000,
+}
+DEFAULT_EXPIRY_MS = PRIORITY_EXPIRY_MS["Emergency Medical"]
+
+# ─────────────────────────────────────────────
+# EMAIL (verification links via Gmail SMTP)
+# ─────────────────────────────────────────────
+
+SMTP_EMAIL = os.getenv("SMTP_EMAIL")
+SMTP_APP_PASSWORD = os.getenv("SMTP_APP_PASSWORD")
+OTP_TTL_MS = 15 * 60 * 1000
+
+
+def generate_otp() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def send_otp_email(to_email: str, display_name: str, code: str) -> bool:
+    """Sends a 6-digit verification code via Gmail SMTP. Returns False (without
+    raising) if SMTP isn't configured or sending fails, so registration never
+    hard-fails on an email outage — the account just stays unverified until resent."""
+    if not SMTP_EMAIL or not SMTP_APP_PASSWORD:
+        print("WARNING: SMTP_EMAIL/SMTP_APP_PASSWORD not set — skipping verification email.")
+        return False
+    msg = MIMEText(
+        f"Hi {display_name},\n\n"
+        f"Welcome to ParentsHub! Your verification code is:\n\n"
+        f"    {code}\n\n"
+        f"Enter this code in the app to verify your email. It expires in 15 minutes.\n\n"
+        f"If you didn't sign up for ParentsHub, you can ignore this email."
+    )
+    msg["Subject"] = "Your ParentsHub verification code"
+    msg["From"] = SMTP_EMAIL
+    msg["To"] = to_email
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=10) as server:
+            server.starttls()
+            server.login(SMTP_EMAIL, SMTP_APP_PASSWORD)
+            server.sendmail(SMTP_EMAIL, [to_email], msg.as_string())
+        return True
+    except Exception as e:
+        print(f"WARNING: failed to send verification email to {to_email}: {e}")
+        return False
 
 
 def get_pool():
@@ -103,6 +159,9 @@ def init_db():
             """)
             cur.execute("ALTER TABLE posts ADD COLUMN IF NOT EXISTS kudos_stars INT;")
             cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at BIGINT NOT NULL DEFAULT 0;")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verify_token TEXT;")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verify_code_expires_at BIGINT;")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS messages (
                     id         UUID PRIMARY KEY,
@@ -123,6 +182,7 @@ def init_db():
                     read       BOOLEAN DEFAULT FALSE
                 );
             """)
+            cur.execute("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS related_user_id UUID;")
 
 
 @app.on_event("startup")
@@ -157,6 +217,13 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+class VerifyOtpRequest(BaseModel):
+    email: str
+    code: str
+
+class ResendOtpRequest(BaseModel):
+    email: str
 
 class PostRequest(BaseModel):
     content: str
@@ -234,6 +301,23 @@ POST_COLUMNS = """
     ku.kudos_count      AS kudos_kudos_count
 """
 
+def _get_with_retry(client: httpx.Client, url: str, params: dict, retries: int = 1):
+    """GET with one retry on transient failures (timeout/connection error/429).
+    A clean 200 — even with zero results — is a real answer and is never retried."""
+    for attempt in range(retries + 1):
+        try:
+            res = client.get(url, params=params)
+            if res.status_code == 429 and attempt < retries:
+                time.sleep(1)
+                continue
+            return res
+        except (httpx.TimeoutException, httpx.TransportError):
+            if attempt < retries:
+                time.sleep(1)
+                continue
+            return None
+    return None
+
 def geocode_zip(zip_code: str) -> Optional[tuple]:
     """Returns (lat, lng) from zippopotam.us or None."""
     try:
@@ -245,6 +329,61 @@ def geocode_zip(zip_code: str) -> Optional[tuple]:
     except Exception:
         pass
     return None
+
+def geocode_census(address: str, city: str, state: str, zip_code: str) -> Optional[tuple]:
+    """Returns (lat, lng) for a full street address via the US Census Bureau geocoder.
+    Free, no API key, and far more accurate than Nominatim for standard US house-number
+    addresses — but only matches real postal addresses, not landmark/business names."""
+    query = ", ".join(p for p in [address, city, state, zip_code] if p)
+    if not query:
+        return None
+    try:
+        with httpx.Client(timeout=5) as client:
+            res = _get_with_retry(
+                client,
+                "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+                {"address": query, "benchmark": "Public_AR_Current", "format": "json"},
+            )
+            if res is not None and res.status_code == 200:
+                matches = res.json().get("result", {}).get("addressMatches", [])
+                if matches:
+                    coords = matches[0]["coordinates"]
+                    return float(coords["y"]), float(coords["x"])
+    except Exception:
+        pass
+    return None
+
+def geocode_nominatim(address: str, city: str, state: str, zip_code: str) -> Optional[tuple]:
+    """Returns (lat, lng) via OpenStreetMap Nominatim. Handles landmark/business names
+    that the Census geocoder rejects, but is less reliable for exact house numbers."""
+    query = ", ".join(p for p in [address, city, state, zip_code] if p)
+    if not query:
+        return None
+    try:
+        # Nominatim's usage policy requires a descriptive User-Agent or requests get blocked.
+        with httpx.Client(timeout=5, headers={"User-Agent": "ParentsHub/1.0"}) as client:
+            res = _get_with_retry(
+                client,
+                "https://nominatim.openstreetmap.org/search",
+                {"q": query, "format": "json", "limit": 1, "countrycodes": "us"},
+            )
+            if res is not None and res.status_code == 200:
+                results = res.json()
+                if results:
+                    return float(results[0]["lat"]), float(results[0]["lon"])
+    except Exception:
+        pass
+    return None
+
+def geocode_address(address: str, city: str, state: str, zip_code: str) -> Optional[tuple]:
+    """Street-level geocode: Census (most accurate for real addresses) -> Nominatim
+    (catches landmark/business names). Returns None if the address can't be verified
+    against either — callers should reject the request rather than fall back to a
+    ZIP centroid, since that would silently mask an unverifiable/fake address."""
+    return (
+        geocode_census(address, city, state, zip_code)
+        or geocode_nominatim(address, city, state, zip_code)
+    )
 
 def _parse_json(val, default):
     if val is None: return default
@@ -301,11 +440,11 @@ def row_to_post(row: dict) -> dict:
 def touch_active(cur, user_id: str):
     cur.execute("UPDATE users SET last_active_at = %s WHERE id = %s", (now_ts(), user_id))
 
-def add_notification(cur, user_id: str, type: str, content: str, post_id: Optional[str] = None):
+def add_notification(cur, user_id: str, type: str, content: str, post_id: Optional[str] = None, related_user_id: Optional[str] = None):
     cur.execute(
-        """INSERT INTO notifications (id, user_id, type, content, post_id, created_at, read)
-           VALUES (%s, %s, %s, %s, %s, %s, FALSE)""",
-        (make_id(), user_id, type, content, post_id, now_ts()),
+        """INSERT INTO notifications (id, user_id, type, content, post_id, related_user_id, created_at, read)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE)""",
+        (make_id(), user_id, type, content, post_id, related_user_id, now_ts()),
     )
 
 # ─────────────────────────────────────────────
@@ -314,7 +453,19 @@ def add_notification(cur, user_id: str, type: str, content: str, post_id: Option
 
 @app.post("/auth/register")
 def register(req: RegisterRequest):
-    coords = geocode_zip(req.location.zip)
+    try:
+        # check_deliverability performs a DNS MX lookup so typo domains (e.g. "gmial.com") are rejected.
+        req.email = validate_email(req.email, check_deliverability=True).normalized
+    except EmailNotValidError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid email address: {e}")
+
+    coords = geocode_address(req.location.address, req.location.city, req.location.state, req.location.zip)
+    if not coords:
+        raise HTTPException(
+            status_code=400,
+            detail="We couldn't verify this address. Please check the street address, city, state, and ZIP and try again.",
+        )
+    lat, lng = coords
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -323,40 +474,69 @@ def register(req: RegisterRequest):
                 raise HTTPException(status_code=400, detail="Email already registered.")
 
             user_id = make_id()
-            if coords:
-                lat, lng = coords
-                cur.execute(
-                    """INSERT INTO users
-                       (id, name, email, display_name, password, phone, profile_picture,
-                        address, city, state, zip, location, kids, trust_score, kudos_count, created_at)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                               ST_SetSRID(ST_MakePoint(%s,%s),4326),
-                               %s,%s,%s,%s)""",
-                    (user_id, req.name, req.email, req.display_name, req.password,
-                     req.phone, req.profile_picture, req.location.address,
-                     req.location.city, req.location.state, req.location.zip,
-                     lng, lat,
-                     json.dumps([k.dict() for k in req.kids]),
-                     5.0, 0, now_ts()),
-                )
-            else:
-                cur.execute(
-                    """INSERT INTO users
-                       (id, name, email, display_name, password, phone, profile_picture,
-                        address, city, state, zip, kids, trust_score, kudos_count, created_at)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                    (user_id, req.name, req.email, req.display_name, req.password,
-                     req.phone, req.profile_picture, req.location.address,
-                     req.location.city, req.location.state, req.location.zip,
-                     json.dumps([k.dict() for k in req.kids]),
-                     5.0, 0, now_ts()),
-                )
+            otp_code = generate_otp()
+            cur.execute(
+                """INSERT INTO users
+                   (id, name, email, display_name, password, phone, profile_picture,
+                    address, city, state, zip, location, kids, trust_score, kudos_count,
+                    created_at, verify_token, verify_code_expires_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           ST_SetSRID(ST_MakePoint(%s,%s),4326),
+                           %s,%s,%s,%s,%s,%s)""",
+                (user_id, req.name, req.email, req.display_name, req.password,
+                 req.phone, req.profile_picture, req.location.address,
+                 req.location.city, req.location.state, req.location.zip,
+                 lng, lat,
+                 json.dumps([k.dict() for k in req.kids]),
+                 5.0, 0, now_ts(), otp_code, now_ts() + OTP_TTL_MS),
+            )
 
             touch_active(cur, user_id)
             cur.execute("SELECT * FROM users WHERE id = %s", (user_id,))
             user = cur.fetchone()
 
-    return {"user": row_to_user_public(user), "token": user_id}
+    email_sent = send_otp_email(req.email, req.display_name, otp_code)
+    return {"email_sent": email_sent}
+
+
+@app.post("/auth/verify-otp")
+def verify_otp(req: VerifyOtpRequest):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM users WHERE email = %s", (req.email,))
+            user = cur.fetchone()
+            if not user:
+                raise HTTPException(status_code=404, detail="User not found.")
+            if user["email_verified"]:
+                return {"verified": True}
+            if user["verify_token"] != req.code:
+                raise HTTPException(status_code=400, detail="Incorrect verification code.")
+            if not user["verify_code_expires_at"] or now_ts() > user["verify_code_expires_at"]:
+                raise HTTPException(status_code=400, detail="This code has expired. Request a new one.")
+            cur.execute(
+                "UPDATE users SET email_verified = TRUE, verify_token = NULL, verify_code_expires_at = NULL WHERE id = %s",
+                (user["id"],),
+            )
+    return {"verified": True}
+
+
+@app.post("/auth/resend-otp")
+def resend_otp(req: ResendOtpRequest):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM users WHERE email = %s", (req.email,))
+            user = cur.fetchone()
+            if not user:
+                raise HTTPException(status_code=404, detail="User not found.")
+            if user["email_verified"]:
+                return {"verified": True}
+            otp_code = generate_otp()
+            cur.execute(
+                "UPDATE users SET verify_token = %s, verify_code_expires_at = %s WHERE id = %s",
+                (otp_code, now_ts() + OTP_TTL_MS, user["id"]),
+            )
+    email_sent = send_otp_email(req.email, user["display_name"], otp_code)
+    return {"email_sent": email_sent}
 
 
 @app.post("/auth/login")
@@ -370,6 +550,11 @@ def login(req: LoginRequest):
             user = cur.fetchone()
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if not user["email_verified"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Please verify your email before logging in. Check your inbox for the verification code.",
+        )
     with get_db() as conn:
         with conn.cursor() as cur:
             touch_active(cur, str(user["id"]))
@@ -439,7 +624,7 @@ def create_post(user_id: str, req: PostRequest):
                 (post_id, user_id, req.content, req.priority, req.radius,
                  json.dumps(req.tags),
                  json.dumps(req.age_range) if req.age_range else None,
-                 now, now + 24 * 60 * 60 * 1000),
+                 now, now + PRIORITY_EXPIRY_MS.get(req.priority, DEFAULT_EXPIRY_MS)),
             )
 
             # Notify nearby users via PostGIS
@@ -684,6 +869,7 @@ def send_message(req: MessageRequest):
                 cur, req.to_id,
                 "message",
                 f"New message from {sender['display_name']}",
+                related_user_id=req.from_id,
             )
 
     return {"id": msg_id, "from_id": req.from_id, "to_id": req.to_id, "content": req.content, "created_at": ts}
@@ -719,6 +905,7 @@ def get_notifications(user_id: str):
             rows = cur.fetchall()
     return [{"id": str(r["id"]), "user_id": str(r["user_id"]), "type": r["type"],
              "content": r["content"], "post_id": str(r["post_id"]) if r["post_id"] else None,
+             "related_user_id": str(r["related_user_id"]) if r["related_user_id"] else None,
              "created_at": r["created_at"], "read": r["read"]} for r in rows]
 
 

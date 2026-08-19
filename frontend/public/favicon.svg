@@ -1,0 +1,18 @@
+<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+  <rect width="40" height="40" rx="10" fill="url(#logoGradient)" />
+  <path
+    d="M20 9L28 12V19C28 24.5 24.7 28.5 20 30.5C15.3 28.5 12 24.5 12 19V12L20 9Z"
+    fill="white"
+    fill-opacity="0.96"
+  />
+  <path
+    d="M20 23C20 23 15.5 20.2 15.5 17C15.5 15.3 16.8 14 18.4 14C19.1 14 19.7 14.3 20 14.8C20.3 14.3 20.9 14 21.6 14C23.2 14 24.5 15.3 24.5 17C24.5 20.2 20 23 20 23Z"
+    fill="#175560"
+  />
+  <defs>
+    <linearGradient id="logoGradient" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2B8393" />
+      <stop offset="1" stop-color="#123F48" />
+    </linearGradient>
+  </defs>
+</svg>
