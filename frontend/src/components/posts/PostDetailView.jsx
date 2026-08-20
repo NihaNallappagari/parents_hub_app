@@ -133,8 +133,8 @@ export default function PostDetailView({ postId, onClose }) {
         </div>
       </div>
 
-      <div className="flex flex-1 overflow-hidden">
-        <div className="w-[55%] border-r border-stone-100 overflow-y-auto p-6 space-y-4">
+      <div className="flex flex-col md:flex-row flex-1 overflow-hidden">
+        <div className="w-full md:w-[55%] max-h-[45vh] md:max-h-none border-b md:border-b-0 md:border-r border-stone-100 overflow-y-auto p-6 space-y-4">
           <div className="flex items-start gap-3">
             <Avatar user={post.author} size="lg" onClick={() => navigate(`/profile/${post.author.id}`)} />
             <div className="min-w-0 flex-1">
