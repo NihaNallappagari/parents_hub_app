@@ -1,4 +1,7 @@
-const BASE = "/api";
+// In local dev this stays "/api" and Vite's dev-server proxy (vite.config.js)
+// forwards it to the backend. In production there's no such proxy, so the
+// build needs VITE_API_BASE_URL pointing at the deployed backend's full URL.
+const BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
 export class ApiError extends Error {
   constructor(message, status) {

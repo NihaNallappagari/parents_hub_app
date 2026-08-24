@@ -96,6 +96,10 @@ npm run dev
 
 Frontend: **http://localhost:3000** (proxies `/api` to the backend on port 8000)
 
+### Deploying it
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for a free-tier setup (Vercel + Render + Supabase).
+
 ---
 
 ## API Endpoints

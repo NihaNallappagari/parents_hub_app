@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: parentshub-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      # Paste the Supabase connection string here (Project Settings -> Database
+      # -> Connection string -> URI). Must include the postgis extension enabled
+      # on that database (Database -> Extensions -> postgis, in Supabase).
+      - key: DATABASE_URL
+        sync: false
+      # Optional -- without these, signup still works locally: the OTP is
+      # generated and stored in the DB, just never emailed. See backend/.env.example.
+      - key: SMTP_EMAIL
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
