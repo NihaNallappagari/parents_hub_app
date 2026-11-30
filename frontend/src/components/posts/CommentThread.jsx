@@ -25,7 +25,7 @@ export default function CommentThread({ post, isAuthor, onCommentAdded, onGiveKu
     if (!comment.trim()) return;
     setPosting(true);
     try {
-      await addComment(post.id, token, comment);
+      await addComment(post.id, comment);
       setComment("");
       onCommentAdded();
     } catch (err) {

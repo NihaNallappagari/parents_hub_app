@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getUser } from "../api/auth";
-import { listPosts } from "../api/posts";
+import { listUserPosts } from "../api/posts";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import Card from "../ui/Card";
@@ -20,7 +20,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([getUser(userId), listPosts(userId, 9999)])
+    Promise.all([getUser(userId), listUserPosts(userId)])
       .then(([u, p]) => {
         setUser(u);
         setPosts(p.filter((post) => post.author.id === userId));

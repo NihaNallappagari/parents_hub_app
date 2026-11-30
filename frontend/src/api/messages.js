@@ -1,6 +1,5 @@
 import { api } from "./client";
 
-export const sendMessage = (fromId, toId, content) =>
-  api.post("/messages", { from_id: fromId, to_id: toId, content });
+export const sendMessage = (toId, content) => api.post("/messages", { to_id: toId, content });
 
-export const getThread = (userId, otherId) => api.get(`/messages/${userId}/${otherId}`);
+export const getThread = (otherId) => api.get(`/messages/${otherId}`);

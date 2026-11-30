@@ -14,7 +14,7 @@ export default function NearbyStatsCard() {
 
   usePolling(
     () => {
-      getStats(token, DEFAULT_RADIUS, coords)
+      getStats(DEFAULT_RADIUS, coords)
         .then(setStats)
         .catch(() => {});
     },

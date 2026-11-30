@@ -1,4 +1,4 @@
 import { api } from "./client";
 
-export const listNotifications = (userId) => api.get(`/notifications/${userId}`);
+export const listNotifications = () => api.get("/notifications");
 export const markRead = (notifId) => api.patch(`/notifications/${notifId}/read`);

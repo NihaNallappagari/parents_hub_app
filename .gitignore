@@ -1,18 +1,19 @@
-# On Mac/Linux
-cat > .gitignore << 'EOF'
 # Dependencies
 node_modules/
-frontend/node_modules/
 
 # Python
-backend/__pycache__/
-backend/*.pyc
-backend/venv/
-backend/.venv/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
 
 # Build outputs
 frontend/dist/
-frontend/build/
+mobile/.expo/
+mobile/dist/
+mobile/ios/
+mobile/android/
 
 # Environment variables
 .env
@@ -22,13 +23,10 @@ frontend/build/
 .vscode/
 .idea/
 *.swp
-*.swo
 
 # OS
 .DS_Store
-Thumbs.db
 
 # Logs
 *.log
 npm-debug.log*
-EOF

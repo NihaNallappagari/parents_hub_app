@@ -1,60 +1,54 @@
 # ParentsHub 👨‍👩‍👧‍👦
 
-A hyperlocal parent-to-parent help network. Parents post requests (medicine runs, babysitting swaps, borrowed gear, quick questions) that notify nearby parents based on real geolocation and, optionally, kids' ages. Posts auto-expire based on urgency, and helpful parents earn kudos and a trust score.
+A hyperlocal parent-to-parent help network. Parents post requests (medicine runs, school pickups, borrowed gear, quick questions) that notify nearby parents based on real distance and, optionally, kids' ages. Requests expire based on urgency, and parents who help earn kudos and a trust score.
+
+Why this app exists, and how it compares with similar apps: [WHY.md](WHY.md).
 
 |  |  |  |
 |---|---|---|
 | ![Feed](docs/screenshots/01-feed.jpg) | ![Create Request](docs/screenshots/02-create-post.jpg) | ![Post detail](docs/screenshots/03-post-detail.jpg) |
 | ![Notifications](docs/screenshots/04-notifications.jpg) | ![Messages](docs/screenshots/05-messages.jpg) | ![Login](docs/screenshots/06-login.jpg) |
 
+*(Screenshots are from the web app.)*
+
 ---
 
-## Project Structure
+## What's in this repo
 
 ```
-parentshub/
-├── backend/
-│   ├── main.py            ← FastAPI app (PostgreSQL + PostGIS)
-│   ├── requirements.txt
-│   └── .env.example       ← SMTP creds for email verification (optional)
-└── frontend/
-    ├── index.html
-    ├── package.json
-    ├── vite.config.js
-    ├── tailwind.config.js
-    ├── postcss.config.js
-    ├── public/
-    │   └── favicon.svg
-    └── src/
-        ├── main.jsx
-        ├── App.jsx         ← Routes only — screens live in pages/
-        ├── index.css
-        ├── api/            ← Thin fetch wrappers per resource
-        ├── context/        ← Auth, geolocation, toast providers
-        ├── hooks/          ← usePolling, useZipLookup
-        ├── layout/         ← AppShell, TopNav, sidebars
-        ├── pages/          ← One file per route
-        ├── components/     ← auth/, posts/, chat/, notifications/, profile/, stats/
-        ├── ui/              ← Reusable primitives (Button, Card, Modal, ...)
-        └── lib/            ← time/phone/avatar-color helpers
+parents_hub_app/
+├── backend/     FastAPI + PostgreSQL/PostGIS API, shared by both apps
+│   ├── main.py
+│   └── tests/   pytest suite (needs a local Postgres with PostGIS)
+├── mobile/      iPhone + Android app (Expo / React Native, TypeScript)
+│   └── src/
+│       ├── app/          Screens. Every file is a route (Expo Router)
+│       ├── components/   Shared UI
+│       └── lib/          API client, auth, push, location
+└── frontend/    Web app (React + Vite + Tailwind)
 ```
 
+## Features
+
+- **Ask for help** with a priority: Emergency Medical (visible 24h), Important (48h) or General (7 days)
+- **Nearby matching**: requests notify parents within 5–50 miles, optionally only those with kids in an age range
+- **"I can help"**: one tap to offer, with a "Withdraw" option if plans change; the requester sees everyone who offered
+- **Comments, direct messages and an inbox** with unread counts
+- **Kudos and 1–5 star ratings** for whoever helped, which build their trust score
+- **Push notifications** (mobile). Emergency requests use a separate high-priority alert channel on Android
+- **Privacy**: other parents only see your city and an approximate distance (rounded to half a mile), never your address
+- **Safety**: block parents, report requests, comments or people, and delete your account from inside the app
+
+## Security model
+
+- Passwords are hashed with scrypt. Accounts from before hashing was added are upgraded the next time they log in.
+- Login returns a random session token. The server stores only its SHA-256 and checks it on every request (`Authorization: Bearer …`). Who you are always comes from the token, never from a parameter.
+- You can only read your own messages and notifications, and only edit or delete your own requests.
+- Email verification codes allow 5 wrong tries, then a new code is needed.
+
 ---
 
-## Tech Stack
-
-| Layer     | Technology                                  |
-|-----------|----------------------------------------------|
-| Frontend  | React 18, Vite, React Router, Tailwind CSS    |
-| Backend   | Python 3.11+, FastAPI, Pydantic               |
-| Database  | PostgreSQL + PostGIS (real geospatial queries)|
-| Email     | Gmail SMTP (OTP email verification)           |
-| API style | REST, JSON                                    |
-| Icons     | Lucide React                                  |
-
----
-
-## Setup & Running
+## Running it locally
 
 ### 1. Database (PostgreSQL + PostGIS)
 
@@ -63,30 +57,42 @@ createdb parentshub
 psql -d parentshub -c "CREATE EXTENSION IF NOT EXISTS postgis;"
 ```
 
-The backend creates all tables automatically on startup — no migration step needed.
+The backend creates and updates its tables on startup.
 
-### 2. Backend (FastAPI)
+### 2. Backend
 
 ```bash
 cd backend
-
 python3 -m venv .venv
 source .venv/bin/activate
-
-pip install -r requirements.txt
-
-# Optional: copy .env.example -> .env and fill in Gmail SMTP creds to actually
-# send signup verification emails. Without it, OTP codes are just logged to
-# the server console (and stored in the DB) so signup still works locally.
-cp .env.example .env
-
-# DATABASE_URL defaults to postgresql://$USER@localhost/parentshub — override if needed
-uvicorn main:app --reload --port 8000
+pip install -r requirements-dev.txt
+cp .env.example .env    # optional: Gmail SMTP for real verification emails
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Backend: **http://localhost:8000** · API docs (Swagger): **http://localhost:8000/docs**
+API docs: http://localhost:8000/docs. Without SMTP set up, verification codes aren't emailed. Read them from the `users.verify_token` column instead.
 
-### 3. Frontend (React)
+`--host 0.0.0.0` lets a phone on the same Wi-Fi reach the backend.
+
+### 3. Mobile app
+
+Needs **Node 22.13 or newer**.
+
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+Scan the QR code with the **Expo Go** app on your phone, or press `i` / `a` for the iOS simulator or Android emulator. In development the app finds the backend at the same computer's IP on port 8000. To use a deployed backend instead, set `EXPO_PUBLIC_API_URL`.
+
+**Push notifications** need two extra steps, because Expo Go can't receive them:
+1. `npx eas-cli@latest init` (links the app to an Expo project and adds its project id to `app.json`)
+2. Build a development build: `npx expo run:ios` / `npx expo run:android`, or `npx eas-cli@latest build --profile development`
+
+Everything else works in Expo Go. Without push, the app still updates badges every 30 seconds and when it's reopened.
+
+### 4. Web app
 
 ```bash
 cd frontend
@@ -94,75 +100,85 @@ npm install
 npm run dev
 ```
 
-Frontend: **http://localhost:3000** (proxies `/api` to the backend on port 8000)
+http://localhost:3000 (proxies `/api` to the backend on port 8000).
 
-### Deploying it
+### Tests and checks
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for a free-tier setup (Vercel + Render + Supabase).
+```bash
+createdb parentshub_test
+cd backend && .venv/bin/python -m pytest
+```
 
----
-
-## API Endpoints
-
-### Auth
-| Method | Endpoint                | Description                                  |
-|--------|--------------------------|-----------------------------------------------|
-| POST   | /auth/register           | Create account, sends email OTP               |
-| POST   | /auth/verify-otp         | Verify email with the 6-digit code            |
-| POST   | /auth/resend-otp         | Resend a fresh OTP                            |
-| POST   | /auth/login              | Login (requires verified email)               |
-| GET    | /users/{id}              | Get public user profile                       |
-
-### Posts
-| Method | Endpoint                       | Description                                  |
-|--------|----------------------------------|-----------------------------------------------|
-| GET    | /posts?user_id=&radius=          | Get nearby, unexpired posts                   |
-| POST   | /posts?user_id=                  | Create a post (notifies nearby matching users)|
-| GET    | /posts/{id}                      | Get a single post with comments               |
-| PATCH  | /posts/{id}?user_id=              | Edit a post (author only, before resolved)    |
-| DELETE | /posts/{id}?user_id=              | Delete a post (author only)                   |
-| POST   | /posts/{id}/comments              | Add a comment                                 |
-| POST   | /posts/{id}/share?user_id=        | Share a post                                  |
-| POST   | /posts/{id}/complete?user_id=     | Mark resolved, optionally give kudos          |
-
-### Messages
-| Method | Endpoint                     | Description                     |
-|--------|------------------------------|----------------------------------|
-| POST   | /messages                    | Send a direct message            |
-| GET    | /messages/{user_id}/{other}  | Get chat history between two users |
-
-### Notifications
-| Method | Endpoint                     | Description                     |
-|--------|------------------------------|----------------------------------|
-| GET    | /notifications/{user_id}     | Get all notifications            |
-| PATCH  | /notifications/{id}/read     | Mark a notification as read      |
-
-### Stats & Health
-| Method | Endpoint | Description                                  |
-|--------|----------|-----------------------------------------------|
-| GET    | /stats?user_id=&radius=  | Nearby active parents + open request count |
-| GET    | /        | API status + user/post/message counts         |
+```bash
+cd mobile && npx tsc --noEmit && npx expo lint && npx expo-doctor
+```
 
 ---
 
-## Features
+## API
 
-- ✅ Email/password signup with OTP email verification
-- ✅ Parent profiles with public kids' ages, trust score, and kudos count
-- ✅ Real geospatial matching via PostGIS (`ST_DWithin`), with a ZIP-code fallback when a user has no precise geocode
-- ✅ Create, edit, and delete posts with priority level (Emergency Medical, Important, General)
-- ✅ **Posts expire based on urgency** — Emergency Medical: 24h, Important: 48h, General: 7 days
-- ✅ Adjustable search radius per post (5–50 miles)
-- ✅ Optional kid-age-range targeting — narrows who gets *notified*, without hiding the post from the general feed
-- ✅ Comment threads, with kudos + star rating for whoever helped
-- ✅ Direct 1:1 messaging, reachable from a post or directly from a user's profile
-- ✅ Full notification system (new post, comment, kudos, message) with deep links back to the relevant post or conversation
-- ✅ Live nearby-community stats sidebar (parents nearby, open requests)
-- ✅ Share posts
+Every endpoint except `/auth/*` needs `Authorization: Bearer <token>`.
+
+### Auth and account
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /auth/register | Create an account and send the email code |
+| POST | /auth/verify-otp | Verify the code; returns `{ user, token }` |
+| POST | /auth/resend-otp | Send a new code |
+| POST | /auth/login | Returns `{ user, token }` |
+| POST | /auth/logout | End this session |
+| GET / PATCH | /me | Your profile; update display name, picture or kids' ages |
+| DELETE | /me | Delete your account and everything it created (needs password) |
+| POST / DELETE | /me/push-token | Register or remove this device for push |
+| GET | /me/blocks | Parents you've blocked |
+
+### People and safety
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /users/{id} | Public profile |
+| POST / DELETE | /users/{id}/block | Block or unblock |
+| POST | /reports | Report a post, comment, user or message |
+
+### Requests
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /posts?radius=&lat=&lng= | Nearby open requests (live GPS if given, else home address) |
+| GET | /posts?author_id= | One parent's open requests |
+| POST | /posts | Create a request; notifies matching parents nearby |
+| GET / PATCH / DELETE | /posts/{id} | Read; edit or delete (author only) |
+| POST | /posts/{id}/comments | Comment |
+| POST / DELETE | /posts/{id}/help | "I can help" / withdraw |
+| POST | /posts/{id}/share | Count a share |
+| POST | /posts/{id}/complete | Mark resolved, optionally with kudos + stars |
+
+### Messages, notifications, stats
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /conversations | Inbox: last message and unread count per person |
+| GET | /messages/{other_id} | Conversation (marks it read) |
+| POST | /messages | Send `{ to_id, content }` |
+| GET | /notifications | Your notifications |
+| PATCH | /notifications/{id}/read | Mark one read |
+| POST | /notifications/read-all | Mark all read |
+| GET | /stats?radius= | Active parents nearby + open requests |
 
 ---
+
+## Moderation
+
+Reports are stored in the `reports` table (`status = 'open'`). There's no admin screen yet. Review them with SQL, for example:
+
+```sql
+SELECT created_at, target_type, target_id, reason, details FROM reports WHERE status = 'open' ORDER BY created_at;
+```
+
+The App Store and Google Play require a way to act on reports, and a published contact address for users. Set both up before submitting.
+
+## Deploying
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the backend and web app (Render + Supabase + Vercel). The mobile app is built and submitted to the stores with EAS (`npx eas-cli@latest build` / `submit`).
 
 ## Notes
 
-- Location resolves via the US Census geocoder, falling back to Nominatim (OpenStreetMap) for addresses the Census API can't match; signup fails if neither can geocode the address.
-- SMTP is optional for local dev — without credentials configured, `send_otp_email` logs a warning and skips sending, but the OTP is still generated and stored, so you can read it straight from the `users` table to complete signup.
+- Addresses are geocoded with the US Census geocoder, falling back to OpenStreetMap Nominatim; signup fails if neither can find the address.
+- Location in the mobile app is "while using the app" only, at city-block accuracy.

@@ -89,11 +89,11 @@ export default function PostForm({ mode }) {
     const payload = { ...form, age_range: useAge ? [ageMin, ageMax] : null };
     try {
       if (mode === "create") {
-        const post = await createPost(token, payload);
+        const post = await createPost(payload);
         toast.success("Posted to your neighborhood.");
         navigate(`/posts/${post.id}`);
       } else {
-        await updatePost(postId, token, payload);
+        await updatePost(postId, payload);
         toast.success("Post updated.");
         navigate(`/posts/${postId}`);
       }

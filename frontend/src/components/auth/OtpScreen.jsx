@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
-import { verifyOtp, resendOtp, login as loginApi } from "../../api/auth";
+import { verifyOtp, resendOtp } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
 import Input from "../../ui/Input";
 import Button from "../../ui/Button";
@@ -9,7 +9,7 @@ export default function OtpScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
-  const { email, password } = location.state || {};
+  const { email } = location.state || {};
 
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -24,8 +24,7 @@ export default function OtpScreen() {
     setResendMsg("");
     setLoading(true);
     try {
-      await verifyOtp(email, code);
-      const data = await loginApi(email, password);
+      const data = await verifyOtp(email, code);
       login(data.user, data.token);
       navigate("/feed");
     } catch (err) {

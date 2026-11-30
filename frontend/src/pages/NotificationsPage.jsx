@@ -16,7 +16,7 @@ export default function NotificationsPage() {
   const [selected, setSelected] = useState(null);
 
   useEffect(() => {
-    listNotifications(token)
+    listNotifications()
       .then(setNotifs)
       .catch((err) => toast.error(err.message))
       .finally(() => setLoading(false));

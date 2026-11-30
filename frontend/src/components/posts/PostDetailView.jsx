@@ -62,7 +62,7 @@ export default function PostDetailView({ postId, onClose }) {
         await navigator.clipboard.writeText(text);
         toast.success("Copied to clipboard!");
       }
-      await sharePost(post.id, token);
+      await sharePost(post.id);
       fetchPost();
     } catch (err) {
       if (err.name !== "AbortError") toast.error(err.message);
@@ -72,7 +72,7 @@ export default function PostDetailView({ postId, onClose }) {
   const handleResolve = async () => {
     setResolving(true);
     try {
-      await completePost(post.id, token);
+      await completePost(post.id);
       toast.success("Marked as resolved.");
       fetchPost();
     } catch (err) {
@@ -83,7 +83,7 @@ export default function PostDetailView({ postId, onClose }) {
   };
 
   const handleGiveKudos = async (kudosUserId, stars) => {
-    await completePost(post.id, token, { kudosUserId, stars });
+    await completePost(post.id, { kudosUserId, stars });
     toast.success("Kudos given — post resolved.");
     fetchPost();
   };
@@ -91,7 +91,7 @@ export default function PostDetailView({ postId, onClose }) {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await deletePost(post.id, token);
+      await deletePost(post.id);
       setConfirmDelete(false);
       toast.success("Post deleted.");
       navigate("/feed");

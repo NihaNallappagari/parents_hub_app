@@ -1,6 +1,6 @@
 # Deploying ParentsHub (free tier)
 
-Three services, in this order — database first, since the backend needs its URL; backend second, since the frontend needs its URL.
+Three services for the backend and web app, in this order — database first, since the backend needs its URL; backend second, since the frontend needs its URL.
 
 ## 1. Database — Supabase
 
@@ -30,3 +30,10 @@ Three services, in this order — database first, since the backend needs its UR
 ## Verify it's wired together
 
 Visit the Vercel URL and try signing up. If the request hangs or errors, open the browser devtools Network tab — a failed call to the Render URL usually means `VITE_API_BASE_URL` wasn't set (or was set after the last deploy — Vite bakes env vars in at build time, so changing it requires a redeploy, not just a dashboard edit).
+
+## Mobile app
+
+1. In `mobile/`, run `npx eas-cli@latest init` once to create the Expo project (this also enables push notifications).
+2. Build with the deployed backend's URL baked in:
+   `EXPO_PUBLIC_API_URL=https://parentshub-backend.onrender.com npx eas-cli@latest build --platform all`
+3. Submit with `npx eas-cli@latest submit`. You need an Apple Developer account for the App Store and a Google Play developer account for Android.

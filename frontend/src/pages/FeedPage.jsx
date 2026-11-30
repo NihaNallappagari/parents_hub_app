@@ -29,7 +29,7 @@ export default function FeedPage() {
 
   usePolling(
     () => {
-      listPosts(token, radius, coords)
+      listPosts(radius, coords)
         .then(setPosts)
         .catch((err) => toast.error(err.message))
         .finally(() => setLoading(false));

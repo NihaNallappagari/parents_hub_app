@@ -14,7 +14,7 @@ export default function TopNav() {
 
   usePolling(
     () => {
-      listNotifications(token)
+      listNotifications()
         .then((notifs) => setUnreadCount(notifs.filter((n) => !n.read).length))
         .catch(() => {});
     },

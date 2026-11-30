@@ -32,7 +32,7 @@ export default function ChatPage() {
 
   usePolling(
     () => {
-      getThread(token, userId)
+      getThread(userId)
         .then(setMsgs)
         .catch(() => {});
     },
@@ -46,8 +46,8 @@ export default function ChatPage() {
 
   const handleSend = async (text) => {
     try {
-      await sendMessage(token, userId, text);
-      getThread(token, userId).then(setMsgs);
+      await sendMessage(userId, text);
+      getThread(userId).then(setMsgs);
     } catch (err) {
       toast.error(err.message);
     }

@@ -1,57 +1,55 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { getUser } from "../api/auth";
+import { getMe, logout as logoutApi } from "../api/auth";
+import { loadSession, saveSession, clearSession } from "../api/session";
 
 const AuthContext = createContext(null);
-const STORAGE_KEY = "parentshub_session";
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
-  const [token, setToken] = useState(null);
   const [restoring, setRestoring] = useState(true);
 
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) {
+    const saved = loadSession();
+    if (!saved?.token) {
       setRestoring(false);
       return;
     }
-    const { user, token: savedToken } = JSON.parse(saved);
-    getUser(savedToken)
-      .then(() => {
+    getMe()
+      .then((user) => {
+        saveSession({ ...saved, user });
         setCurrentUser(user);
-        setToken(savedToken);
       })
-      .catch(() => localStorage.removeItem(STORAGE_KEY))
+      .catch(() => clearSession())
       .finally(() => setRestoring(false));
   }, []);
 
-  const login = useCallback((user, tok) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ user, token: tok }));
+  const login = useCallback((user, sessionToken) => {
+    saveSession({ user, token: sessionToken });
     setCurrentUser(user);
-    setToken(tok);
   }, []);
 
   const updateCurrentUser = useCallback((patch) => {
     setCurrentUser((prev) => {
       const next = { ...prev, ...patch };
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, user: next }));
-      }
+      const saved = loadSession();
+      if (saved) saveSession({ ...saved, user: next });
       return next;
     });
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    logoutApi().catch(() => {});
+    clearSession();
     setCurrentUser(null);
-    setToken(null);
   }, []);
+
+  // `token` is the logged-in user's id. Screens compare it against author ids
+  // ("is this my post?"); the secret session token never leaves api/session.js.
+  const token = currentUser?.id ?? null;
 
   return (
     <AuthContext.Provider
-      value={{ currentUser, token, restoring, isAuthed: !!token, login, logout, updateCurrentUser }}
+      value={{ currentUser, token, restoring, isAuthed: !!currentUser, login, logout, updateCurrentUser }}
     >
       {children}
     </AuthContext.Provider>
