@@ -1,18 +1,24 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { StatusBar } from "expo-status-bar";
 import { Link, router } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, ErrorText, Field } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, space } from "@/lib/theme";
 
+// Same copy and colors as the web app's sign-in page.
+const HERO = ["#175560", "#1F6B78", "#123F48"] as const;
+const SERIF = Platform.select({ ios: "Georgia", android: "serif", default: "Fraunces, Georgia, serif" });
 export default function SignIn() {
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const submit = async () => {
     setError("");
@@ -32,55 +38,75 @@ export default function SignIn() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <LinearGradient colors={HERO} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
+      <StatusBar style="light" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={[s.container, { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl }]}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={s.logo}>
-            <Text style={{ fontSize: 40 }}>👨‍👩‍👧‍👦</Text>
+            <Text style={{ fontSize: 34 }}>👨‍👩‍👧‍👦</Text>
           </View>
-          <Text style={s.title}>ParentsHub</Text>
-          <Text style={s.subtitle}>Help from parents nearby, when you need it most.</Text>
+          <Text style={s.headline}>Your village, always nearby</Text>
+          <Text style={s.lead}>
+            ParentsHub connects local parents for real-time help, from urgent medicine runs to babysitting swaps.
+          </Text>
 
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            textContentType="emailAddress"
-            placeholder="you@example.com"
-          />
-          <Field
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="current-password"
-            textContentType="password"
-            onSubmitEditing={submit}
-          />
-          <ErrorText>{error}</ErrorText>
-          <Button title="Log in" onPress={submit} loading={loading} disabled={!email || !password} />
+          <View style={s.card}>
+            <Text style={s.welcome}>Welcome back</Text>
+            <Text style={s.welcomeSub}>Sign in to your account.</Text>
+            <Field
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              placeholder="you@example.com"
+            />
+            <Field
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="current-password"
+              textContentType="password"
+              onSubmitEditing={submit}
+            />
+            <ErrorText>{error}</ErrorText>
+            <Button title="Sign in" onPress={submit} loading={loading} disabled={!email || !password} />
 
-          <View style={s.footer}>
-            <Text style={{ color: colors.muted }}>New to ParentsHub? </Text>
-            <Link href="/sign-up" style={s.link}>Create an account</Link>
+            <View style={s.footer}>
+              <Text style={{ color: colors.muted }}>Don&apos;t have an account? </Text>
+              <Link href="/sign-up" style={s.link}>Sign up</Link>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const s = StyleSheet.create({
-  container: { padding: space.xl, paddingTop: 64, flexGrow: 1 },
+  // Fills the screen and centers the content vertically when it fits.
+  container: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.lg },
   logo: {
-    width: 80, height: 80, borderRadius: 24, backgroundColor: colors.accent, alignSelf: "center",
-    alignItems: "center", justifyContent: "center", marginBottom: space.lg,
+    width: 64, height: 64, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: space.lg,
   },
-  title: { fontSize: 28, fontWeight: "700", textAlign: "center", color: colors.text },
-  subtitle: { fontSize: 15, color: colors.muted, textAlign: "center", marginTop: 6, marginBottom: 32 },
-  footer: { flexDirection: "row", justifyContent: "center", marginTop: space.xl },
-  link: { color: colors.accent, fontWeight: "600" },
+  headline: { fontFamily: SERIF, fontSize: 30, lineHeight: 36, fontWeight: "700", color: "#fff", textAlign: "center" },
+  lead: {
+    fontSize: 16, lineHeight: 24, color: "rgba(255,255,255,0.88)", textAlign: "center",
+    marginTop: space.md, marginBottom: space.xl, paddingHorizontal: space.sm,
+  },
+  card: {
+    backgroundColor: colors.card, borderRadius: 20, padding: space.xl,
+    shadowColor: "#0C2A30", shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 6,
+  },
+  welcome: { fontFamily: SERIF, fontSize: 24, fontWeight: "700", color: colors.text },
+  welcomeSub: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: space.lg },
+  footer: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", marginTop: space.xl },
+  link: { color: "#1F6B78", fontWeight: "600" },
 });
