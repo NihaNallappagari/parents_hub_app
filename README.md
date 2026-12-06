@@ -4,12 +4,22 @@ A hyperlocal parent-to-parent help network. Parents post requests (medicine runs
 
 Why this app exists, and how it compares with similar apps: [WHY.md](WHY.md).
 
+## Screenshots
+
+### Mobile app
+
+| Nearby feed | Request and comments | Ask for help |
+|---|---|---|
+| <img src="docs/screenshots/mobile/01-feed.jpg" width="240" alt="Nearby feed"> | <img src="docs/screenshots/mobile/02-request.jpg" width="240" alt="Request with comments"> | <img src="docs/screenshots/mobile/03-ask-for-help.jpg" width="240" alt="Ask for help form"> |
+| **Alerts** | **Profile** | **Sign in** |
+| <img src="docs/screenshots/mobile/04-alerts.jpg" width="240" alt="Alerts"> | <img src="docs/screenshots/mobile/05-profile.jpg" width="240" alt="Profile"> | <img src="docs/screenshots/mobile/06-sign-in.jpg" width="240" alt="Sign in"> |
+
+### Web app
+
 |  |  |  |
 |---|---|---|
 | ![Feed](docs/screenshots/01-feed.jpg) | ![Create Request](docs/screenshots/02-create-post.jpg) | ![Post detail](docs/screenshots/03-post-detail.jpg) |
 | ![Notifications](docs/screenshots/04-notifications.jpg) | ![Messages](docs/screenshots/05-messages.jpg) | ![Login](docs/screenshots/06-login.jpg) |
-
-*(Screenshots are from the web app.)*
 
 ---
 

@@ -6,8 +6,13 @@ import { colors, space } from "@/lib/theme";
 import { distanceLabel, expiresIn, timeAgo } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
+/** How many of the latest comments a feed card shows; the rest are on the request's page. */
+const PREVIEW_COMMENTS = 3;
+
 export function PostCard({ post }: { post: Post }) {
   const distance = distanceLabel(post.distance_miles);
+  const latest = post.comments.slice(-PREVIEW_COMMENTS);
+  const hidden = post.comments.length - latest.length;
   return (
     <Pressable
       onPress={() => router.push(`/post/${post.id}`)}
@@ -54,6 +59,25 @@ export function PostCard({ post }: { post: Post }) {
         <Ionicons name="chatbubble-outline" size={14} color={colors.muted} />
         <Text style={[s.footerText, { marginLeft: 4 }]}>{post.comments.length}</Text>
       </View>
+
+      {latest.length > 0 && (
+        <View style={s.comments}>
+          {hidden > 0 && (
+            <Text style={s.viewAll}>
+              View all {post.comments.length} comments
+            </Text>
+          )}
+          {latest.map((c) => (
+            <View key={c.id} style={s.comment}>
+              <Text style={s.commentText} numberOfLines={2}>
+                <Text style={s.commentAuthor}>{c.author.display_name} </Text>
+                {c.content}
+              </Text>
+              <Text style={s.commentTime}>{timeAgo(c.created_at)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -66,4 +90,10 @@ const s = StyleSheet.create({
   tag: { fontSize: 13, color: colors.accentDark },
   footer: { marginTop: space.md, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   footerText: { fontSize: 13, color: colors.muted },
+  comments: { marginTop: space.sm, gap: space.sm },
+  viewAll: { fontSize: 13, color: colors.muted, fontWeight: "500" },
+  comment: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  commentText: { flex: 1, fontSize: 14, lineHeight: 19, color: colors.text },
+  commentAuthor: { fontWeight: "600" },
+  commentTime: { fontSize: 12, color: colors.muted, marginTop: 1 },
 });
