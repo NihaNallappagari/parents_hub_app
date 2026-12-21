@@ -4,17 +4,21 @@ services:
     runtime: python
     rootDir: backend
     plan: free
+    region: ohio
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
     envVars:
-      # Paste the Supabase connection string here (Project Settings -> Database
-      # -> Connection string -> URI). Must include the postgis extension enabled
-      # on that database (Database -> Extensions -> postgis, in Supabase).
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      # Supabase "Session pooler" connection string (Connect -> Session pooler).
+      # Render can't reach Supabase's direct connection, which is IPv6-only.
       - key: DATABASE_URL
         sync: false
-      # Optional -- without these, signup still works locally: the OTP is
-      # generated and stored in the DB, just never emailed. See backend/.env.example.
-      - key: SMTP_EMAIL
+      # Sign-up codes are emailed through Brevo (free, 300 emails/day). Render's
+      # free plan blocks outgoing SMTP, so Gmail SMTP won't work here.
+      - key: BREVO_API_KEY
         sync: false
-      - key: SMTP_APP_PASSWORD
+      # The sender address you verified in Brevo (Senders, domains & IPs -> Senders).
+      - key: EMAIL_FROM
         sync: false

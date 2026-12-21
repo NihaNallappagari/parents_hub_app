@@ -12,7 +12,7 @@ import type { Post, Stats } from "@/lib/types";
 const RADII = [5, 10, 25, 50];
 
 export default function Feed() {
-  const { coords, status } = useLocation();
+  const { coords, status, turnOn } = useLocation();
   const [radius, setRadius] = useState(25);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -63,9 +63,13 @@ export default function Feed() {
         ))}
       </ScrollView>
       {status === "denied" && (
-        <Text style={s.locationNote}>
-          Location is off, so distances are from your home address.
-        </Text>
+        <View style={s.locationBox}>
+          <Ionicons name="location-outline" size={18} color={colors.accentDark} />
+          <Text style={s.locationNote}>Location is off, so distances are from your home address.</Text>
+          <Pressable onPress={turnOn} style={s.locationButton} accessibilityRole="button" accessibilityLabel="Turn on location">
+            <Text style={s.locationButtonText}>Turn on</Text>
+          </Pressable>
+        </View>
       )}
       <ErrorText>{error}</ErrorText>
     </View>
@@ -111,7 +115,14 @@ const s = StyleSheet.create({
   },
   statNum: { fontSize: 22, fontWeight: "700", color: colors.accentDark },
   statLabel: { fontSize: 13, color: colors.accentDark },
-  locationNote: { fontSize: 13, color: colors.muted, marginBottom: space.sm },
+  locationBox: {
+    flexDirection: "row", alignItems: "center", gap: space.sm, backgroundColor: colors.card,
+    borderRadius: r.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+    paddingVertical: space.sm, paddingHorizontal: space.md, marginBottom: space.sm,
+  },
+  locationNote: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.muted },
+  locationButton: { backgroundColor: colors.accent, borderRadius: r.pill, paddingVertical: 6, paddingHorizontal: space.md },
+  locationButtonText: { color: "#fff", fontSize: 13, fontWeight: "600" },
   fab: {
     position: "absolute", right: 20, bottom: 24, width: 60, height: 60, borderRadius: 30,
     backgroundColor: colors.accent, alignItems: "center", justifyContent: "center",

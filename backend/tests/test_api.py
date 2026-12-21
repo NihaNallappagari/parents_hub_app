@@ -18,6 +18,8 @@ from fastapi.testclient import TestClient
 
 import main
 
+_real_send_otp_email = main.send_otp_email  # kept before the fixture swaps it out
+
 # Two homes ~1.5 miles apart in Austin, and one ~150 miles away in Houston.
 HOMES = {
     "near_a": (30.2672, -97.7431),
@@ -235,3 +237,26 @@ def test_delete_account_removes_everything(client, monkeypatch):
     assert post["comments"] == [] and post["helpers"] == []
     assert client.get("/conversations", headers=b["h"]).json() == []
     assert client.post("/auth/login", json={"email": a["email"], "password": "correct horse"}).status_code == 401
+
+
+def test_verification_email_goes_through_brevo_when_configured(monkeypatch):
+    calls = []
+
+    class Ok:
+        status_code = 201
+        text = ""
+
+    monkeypatch.setattr(main, "BREVO_API_KEY", "test-key")
+    monkeypatch.setattr(main, "EMAIL_FROM", "sender@example.com")
+    monkeypatch.setattr(main.httpx, "post", lambda url, **kw: calls.append((url, kw)) or Ok())
+    assert _real_send_otp_email("parent@example.com", "Pat", "123456") is True
+    url, kw = calls[0]
+    assert url == "https://api.brevo.com/v3/smtp/email"
+    assert kw["headers"]["api-key"] == "test-key"
+    assert kw["json"]["to"] == [{"email": "parent@example.com", "name": "Pat"}]
+    assert "123456" in kw["json"]["textContent"]
+
+    class Refused(Ok):
+        status_code = 401
+    monkeypatch.setattr(main.httpx, "post", lambda url, **kw: Refused())
+    assert _real_send_otp_email("parent@example.com", "Pat", "123456") is False

@@ -63,6 +63,10 @@ PRIORITY_EXPIRY_MS = {
 
 SMTP_EMAIL = os.getenv("SMTP_EMAIL")
 SMTP_APP_PASSWORD = os.getenv("SMTP_APP_PASSWORD")
+# Brevo's email API (free: 300 emails/day) sends over HTTPS, which works on hosts
+# like Render's free plan that block outgoing SMTP. When set, it's used instead of SMTP.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY")
+EMAIL_FROM = os.getenv("EMAIL_FROM") or SMTP_EMAIL
 OTP_TTL_MS = 15 * 60 * 1000
 OTP_MAX_ATTEMPTS = 5
 
@@ -80,21 +84,32 @@ def get_pool():
         _pool = psycopg2.pool.ThreadedConnectionPool(
             1, 10, DB_URL,
             cursor_factory=psycopg2.extras.RealDictCursor,
+            # Hosted databases drop idle connections; keepalives notice that sooner.
+            keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
         )
     return _pool
 
 
 @contextmanager
 def get_db():
-    conn = get_pool().getconn()
+    pool = get_pool()
+    conn = pool.getconn()
+    if conn.closed:
+        # The server closed this one while it sat idle in the pool; use a fresh one.
+        pool.putconn(conn, close=True)
+        conn = pool.getconn()
+    broken = False
     try:
         yield conn
         conn.commit()
+    except (psycopg2.OperationalError, psycopg2.InterfaceError):
+        broken = True
+        raise
     except Exception:
         conn.rollback()
         raise
     finally:
-        get_pool().putconn(conn)
+        pool.putconn(conn, close=broken or bool(conn.closed))
 
 
 def init_db():
@@ -311,20 +326,43 @@ def generate_otp() -> str:
 
 
 def send_otp_email(to_email: str, display_name: str, code: str) -> bool:
-    """Sends a 6-digit verification code via Gmail SMTP. Returns False (without
-    raising) if SMTP isn't configured or sending fails, so registration never
-    hard-fails on an email outage — the account just stays unverified until resent."""
-    if not SMTP_EMAIL or not SMTP_APP_PASSWORD:
-        print("WARNING: SMTP_EMAIL/SMTP_APP_PASSWORD not set — skipping verification email.")
-        return False
-    msg = MIMEText(
+    """Sends a 6-digit verification code, through Brevo's API if BREVO_API_KEY is set,
+    otherwise through Gmail SMTP. Returns False (without raising) if neither is set up
+    or sending fails, so registration never hard-fails on an email outage; the account
+    just stays unverified until the code is resent."""
+    subject = "Your ParentsHub verification code"
+    body = (
         f"Hi {display_name},\n\n"
         f"Welcome to ParentsHub! Your verification code is:\n\n"
         f"    {code}\n\n"
         f"Enter this code in the app to verify your email. It expires in 15 minutes.\n\n"
         f"If you didn't sign up for ParentsHub, you can ignore this email."
     )
-    msg["Subject"] = "Your ParentsHub verification code"
+    if BREVO_API_KEY and EMAIL_FROM:
+        try:
+            res = httpx.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": BREVO_API_KEY, "accept": "application/json"},
+                json={
+                    "sender": {"name": "ParentsHub", "email": EMAIL_FROM},
+                    "to": [{"email": to_email, "name": display_name}],
+                    "subject": subject,
+                    "textContent": body,
+                },
+                timeout=10,
+            )
+            if res.status_code >= 300:
+                print(f"WARNING: Brevo refused the email to {to_email}: {res.status_code} {res.text[:200]}")
+                return False
+            return True
+        except httpx.HTTPError as e:
+            print(f"WARNING: failed to send verification email to {to_email}: {e}")
+            return False
+    if not SMTP_EMAIL or not SMTP_APP_PASSWORD:
+        print("WARNING: no email service set up (BREVO_API_KEY or SMTP_EMAIL/SMTP_APP_PASSWORD) — skipping verification email.")
+        return False
+    msg = MIMEText(body)
+    msg["Subject"] = subject
     msg["From"] = SMTP_EMAIL
     msg["To"] = to_email
     try:

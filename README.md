@@ -186,7 +186,7 @@ The App Store and Google Play require a way to act on reports, and a published c
 
 ## Deploying
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the backend and web app (Render + Supabase + Vercel). The mobile app is built and submitted to the stores with EAS (`npx eas-cli@latest build` / `submit`).
+[DEPLOYMENT.md](DEPLOYMENT.md) walks through hosting it for free: the database on Supabase, the backend on Render, sign-up emails through Brevo, and the mobile app as a website on Vercel that parents add to their home screen. The same backend serves the App Store and Google Play builds later (EAS: `npx eas-cli@latest build` / `submit`).
 
 ## Notes
 

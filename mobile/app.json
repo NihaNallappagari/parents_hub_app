@@ -25,7 +25,11 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "output": "single",
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png",
+      "name": "ParentsHub",
+      "themeColor": "#1F6B78"
     },
     "plugins": [
       "expo-router",
