@@ -1,0 +1,7 @@
+# Only the mobile app is deployed to Vercel; everything else stays off it.
+/*
+!/mobile
+/mobile/node_modules
+/mobile/dist
+/mobile/.expo
+/mobile/.claude

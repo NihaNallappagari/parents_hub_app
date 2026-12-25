@@ -33,3 +33,5 @@ npm-debug.log*
 
 # Local test account details
 TEST_USERS.md
+.vercel
+.env*

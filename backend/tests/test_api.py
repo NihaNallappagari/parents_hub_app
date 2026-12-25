@@ -260,3 +260,22 @@ def test_verification_email_goes_through_brevo_when_configured(monkeypatch):
         status_code = 401
     monkeypatch.setattr(main.httpx, "post", lambda url, **kw: Refused())
     assert _real_send_otp_email("parent@example.com", "Pat", "123456") is False
+
+
+def test_new_streets_fall_back_to_the_street_then_the_zip(monkeypatch):
+    calls = []
+    monkeypatch.setattr(main, "geocode_census", lambda *a: calls.append(("census", a[0])) or None)
+    monkeypatch.setattr(main, "geocode_nominatim", lambda *a: calls.append(("osm", a[0])) or None)
+    monkeypatch.setattr(main, "geocode_zip", lambda state, z: (36.19, -94.13) if (state, z) == ("AR", "72764") else None)
+
+    # Neither the house nor the street is mapped yet: the ZIP's center is used.
+    assert main.geocode_address("500 Newbuild Way", "Springdale", "AR", "72764") == (36.19, -94.13)
+    assert calls == [("census", "500 Newbuild Way"), ("osm", "500 Newbuild Way"), ("osm", "Newbuild Way")]
+
+    # The street is mapped even though the house isn't.
+    monkeypatch.setattr(main, "geocode_nominatim", lambda *a: (36.18, -94.12) if a[0] == "Newbuild Way" else None)
+    assert main.geocode_address("500 Newbuild Way", "Springdale", "AR", "72764") == (36.18, -94.12)
+
+    # A ZIP that can't be found (or doesn't match the state) is still rejected.
+    monkeypatch.setattr(main, "geocode_nominatim", lambda *a: None)
+    assert main.geocode_address("500 Newbuild Way", "Springdale", "TX", "72764") is None

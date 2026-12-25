@@ -11,6 +11,7 @@ import psycopg2
 import psycopg2.extras
 import psycopg2.pool
 import os
+import re
 import json
 import hashlib
 import hmac
@@ -441,13 +442,41 @@ def geocode_nominatim(address: str, city: str, state: str, zip_code: str) -> Opt
     return None
 
 
+def geocode_zip(state: str, zip_code: str) -> Optional[tuple]:
+    """(lat, lng) of a US ZIP code's center via zippopotam.us (the same free service
+    the apps use to fill in city and state). None if the ZIP is unknown or belongs
+    to a different state, which usually means a typo."""
+    if not re.fullmatch(r"\d{5}", zip_code or ""):
+        return None
+    try:
+        res = httpx.get(f"https://api.zippopotam.us/us/{zip_code}", timeout=5)
+        if res.status_code != 200:
+            return None
+        place = res.json()["places"][0]
+        if state and place.get("state abbreviation", "").upper() != state.strip().upper():
+            return None
+        return float(place["latitude"]), float(place["longitude"])
+    except Exception:
+        return None
+
+
 def geocode_address(address: str, city: str, state: str, zip_code: str) -> Optional[tuple]:
-    """Street-level geocode: Census first, then Nominatim. Returns None if neither
-    can verify the address; callers reject the request rather than guess."""
-    return (
-        geocode_census(address, city, state, zip_code)
-        or geocode_nominatim(address, city, state, zip_code)
-    )
+    """Where a parent lives, as precisely as the free map data allows:
+    1. the exact address (Census, then OpenStreetMap),
+    2. the street without the house number, for houses too new to be mapped,
+    3. the center of the ZIP code, for streets too new to be mapped.
+    Other parents only ever see the city and a distance rounded to half a mile, so a
+    ZIP-level location still matches people sensibly. Returns None only when even
+    the ZIP can't be found, which callers reject as a likely typo."""
+    exact = geocode_census(address, city, state, zip_code) or geocode_nominatim(address, city, state, zip_code)
+    if exact:
+        return exact
+    street = re.sub(r"^\s*\d+[A-Za-z]?\s+", "", address or "")
+    if street and street != address:
+        on_street = geocode_nominatim(street, city, state, zip_code)
+        if on_street:
+            return on_street
+    return geocode_zip(state, zip_code)
 
 # ── Location ──
 
