@@ -37,7 +37,7 @@ export default function SignUp() {
     if (!kids.length) return setError("Add at least one child's age.");
     setLoading(true);
     try {
-      await api.register({
+      const { email_sent } = await api.register({
         name: form.name.trim(),
         display_name: form.display_name.trim() || form.name.trim().split(" ")[0],
         email: form.email.trim(),
@@ -46,7 +46,7 @@ export default function SignUp() {
         location: { address: form.address.trim(), city: form.city.trim(), state: form.state.trim(), zip: form.zip.trim() },
         kids: kids.map((age) => ({ age })),
       });
-      router.replace({ pathname: "/verify", params: { email: form.email.trim() } });
+      router.replace({ pathname: "/verify", params: { email: form.email.trim(), sent: email_sent ? "1" : "0" } });
     } catch (e) {
       setError((e as Error).message);
     } finally {

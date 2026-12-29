@@ -6,11 +6,14 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, space } from "@/lib/theme";
 
+const NOT_SENT =
+  "We couldn't send the email just now. Your account is saved: try \"Send a new code\" in a few minutes.";
+
 export default function Verify() {
-  const { email } = useLocalSearchParams<{ email: string }>();
+  const { email, sent } = useLocalSearchParams<{ email: string; sent?: string }>();
   const { signIn } = useAuth();
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(sent === "0" ? NOT_SENT : "");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -31,8 +34,9 @@ export default function Verify() {
   const resend = async () => {
     setError("");
     try {
-      await api.resendOtp(email);
-      setInfo("A new code is on its way.");
+      const { email_sent } = await api.resendOtp(email);
+      if (email_sent) setInfo("A new code is on its way. Check your spam folder too.");
+      else setError(NOT_SENT);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -41,7 +45,11 @@ export default function Verify() {
   return (
     <View style={s.container}>
       <Text style={s.title}>Check your email</Text>
-      <Text style={s.body}>We sent a 6-digit code to {email}. It expires in 15 minutes.</Text>
+      <Text style={s.body}>
+        {sent === "1"
+          ? `We sent a 6-digit code to ${email}. It expires in 15 minutes.`
+          : `Enter the 6-digit code emailed to ${email}, or send a new one. Codes expire in 15 minutes.`}
+      </Text>
       <Field
         value={code}
         onChangeText={setCode}
